@@ -40,6 +40,18 @@ def extract_json_array_from_text(text, key):
         i += 1
     return None
 
+def minutes_to_time(minutes):
+    """Convert minutes from midnight to HH:MM format"""
+    if minutes is None or minutes == '':
+        return None
+    try:
+        minutes = int(minutes)
+        hours = minutes // 60
+        mins = minutes % 60
+        return f"{hours:02d}:{mins:02d}"
+    except (ValueError, TypeError):
+        return None
+
 def scrape_timetable(train_no, output_file=None, html_text=None):
     url = f"https://www.railyatri.in/live-train-status/{train_no}"
     if html_text is None:
@@ -92,20 +104,42 @@ def scrape_timetable(train_no, output_file=None, html_text=None):
     with open(output_file, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["Day", "Station Code", "Station Name", "Distance (km)",
-                         "Arrival (STA)", "Departure (STD)", "Platform", "Halt (min)", "Type"])
-        for stop in timetable:
-            halt_type = "halt" if stop.get("halt", 0) > 0 else "no-halt"
+                         "Arrival Time", "Departure Time", "Platform", "Halt (min)", "Type"])
+        
+        for i, stop in enumerate(timetable):
+            # Convert minutes to HH:MM format
+            arrival_time = minutes_to_time(stop.get("sta"))
+            departure_time = minutes_to_time(stop.get("std"))
+            
+            # Determine halt type based on actual stop data
+            halt_time = stop.get("halt", 0)
+            is_stop = stop.get("stop", False)
+            
+            if is_stop:
+                halt_type = "halt"
+            else:
+                halt_type = "no-halt"
+            
+            # Special handling for first and last stations
+            if i == 0:  # First station
+                halt_type = "start"
+                arrival_time = "NULL"  # No arrival for starting station
+            elif i == len(timetable) - 1:  # Last station
+                halt_type = "end"
+                departure_time = "NULL"  # No departure for ending station
+            
             writer.writerow([
                 stop.get("day", ""),
                 stop.get("station_code", ""),
                 stop.get("station_name", ""),
                 stop.get("distance_from_source", ""),
-                stop.get("sta", ""),
-                stop.get("std", ""),
-                stop.get("platform_number", ""),
-                stop.get("halt", ""),
+                arrival_time if arrival_time else "NULL",
+                departure_time if departure_time else "NULL",
+                stop.get("platform_number", "") if stop.get("platform_number") else "NULL",
+                halt_time,
                 halt_type
             ])
+            
             # If there are in-between no-halt stations embedded in "stationsInBetween"
             for nh in stop.get("stationsInBetween", []):
                 writer.writerow([
@@ -113,12 +147,13 @@ def scrape_timetable(train_no, output_file=None, html_text=None):
                     nh.get("station_code", ""),
                     nh.get("station_name", ""),
                     nh.get("distance_from_source", ""),
-                    "",
-                    "",
-                    "",
+                    "NULL",  # No arrival for non-stop stations
+                    "NULL",  # No departure for non-stop stations
+                    "NULL",  # No platform for non-stop stations
                     0,
                     "no-halt"
                 ])
+    
     print(f"Saved: {output_file}")
 
 if __name__ == "__main__":
