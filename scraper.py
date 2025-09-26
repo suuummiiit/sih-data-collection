@@ -109,7 +109,8 @@ def scrape_timetable(train_no, output_file=None, html_text=None):
         for i, stop in enumerate(timetable):
             # Convert minutes to HH:MM format
             arrival_time = minutes_to_time(stop.get("sta"))
-            departure_time = minutes_to_time(stop.get("std"))
+            # FIX: Use "std_min" instead of "std" for departure time
+            departure_time = minutes_to_time(stop.get("std_min"))
             
             # Determine halt type based on actual stop data
             halt_time = stop.get("halt", 0)
